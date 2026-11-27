@@ -1,6 +1,6 @@
 [project]
 name = "sound-explorer"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local MCP server for paged browsing and ranked search of sound libraries."
 readme = "README.md"
 requires-python = ">=3.11"

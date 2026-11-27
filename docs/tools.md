@@ -122,21 +122,23 @@ Copies sounds into a project folder. This is how Claude Code pulls sounds from t
 Parameters:
 
 1. `ids`, required. Up to 200 ids or paths.
-2. `dest`, required. A folder path, usually inside the current project, such as `sounds/ui`.
-3. `rename`, optional. A pattern for new file names, using `{name}`, `{n}` and `{ext}`. For example `menu_{n}.{ext}` gives menu_1.wav, menu_2.wav and so on.
-4. `keep_structure`, optional. True recreates the library subfolders under dest.
-5. `overwrite`, optional. Defaults to false. Existing files are skipped and reported unless overwrite is set and allowed in the config.
-6. `convert`, optional. It can convert to `wav` or `ogg` on copy, and can also take a target sample rate.
+2. `dest`, optional. An absolute folder path, usually the current project's sounds folder, such as `D:/Projects/my_game/sounds/ui`. It must be absolute because the server does not run in your project folder. Missing folders are created.
+3. `remember`, optional. True makes dest the default, so later exports can leave dest out. The default is kept in the index, so it lasts across sessions until it is changed.
+4. `rename`, optional. A pattern for new file names, using `{name}` for the original name without its extension, `{n}` for the position in the ids list starting at 1, `{id}` and `{ext}`. The extension is added if the pattern leaves it out, so `menu_{n}` gives menu_1.wav, menu_2.wav and so on. With more than one sound, the pattern must contain `{n}`, `{name}` or `{id}`.
+5. `keep_structure`, optional. True recreates the library subfolders under dest.
+6. `overwrite`, optional. Defaults to false. Existing files are skipped and reported unless it is true.
+
+When dest is left out, the folder used is the one last saved with `remember`, otherwise `export_dir` from the config. If neither is set, the tool asks for a dest.
 
 Example output:
 
 ```
-Exported 4 of 4 to sounds/ui
-  #412 click_soft_01.wav -> sounds/ui/menu_1.wav
-  ...
+Exported 2 of 2 to D:\Projects\my_game\sounds\ui. Sources and licenses are listed in sounds_credits.txt.
+  #412 click_soft_01.wav -> menu_1.wav
+  #418 tick_gentle_03.wav -> menu_2.wav
 ```
 
-Export also writes or updates a `sounds_credits.txt` in dest, listing source and license for each exported file, so attribution is never lost.
+Export writes or updates a `sounds_credits.txt` in dest, with one line per exported file giving its source, license, web address and the library path it came from. Earlier lines are kept, so the file builds up as you export more. Files are copied, never moved, and nothing in the libraries is changed. Converting formats on export is planned.
 
 ## sound_play
 

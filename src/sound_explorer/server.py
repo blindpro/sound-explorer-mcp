@@ -14,6 +14,7 @@ from .config import Config, ConfigError, load_config
 from .index import IndexBusy, connect
 from .player import PlaybackError, Player
 from .query import Explorer, QueryError
+from .export import export as export_sounds
 from .scanner import scan
 
 log = logging.getLogger(__name__)
@@ -179,6 +180,19 @@ def build_server(state: State) -> MCPServer:
                 return f"Playing {what}, {info.seconds:.2f}s."
 
             return _run(state, go)
+
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
+              structured_output=False)
+    def sound_export(ids: list[str] | str, dest: str | None = None, rename: str | None = None,
+                     keep_structure: bool = False, overwrite: bool = False, remember: bool = False) -> str:
+        """Copy sounds into a project folder and update its sounds_credits.txt.
+
+        dest: absolute folder path, such as the project's sounds folder. Omit to use the default.
+        remember: true makes dest the default for later exports.
+        rename: pattern with {name}, {n}, {ext}, {id}, such as "menu_{n}".
+        keep_structure: recreate the library subfolders under dest. Existing files are skipped unless overwrite.
+        """
+        return _run(state, lambda ex: export_sounds(ex, ids, dest, rename, keep_structure, overwrite, remember))
 
     @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
               structured_output=False)

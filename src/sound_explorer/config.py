@@ -36,7 +36,7 @@ class Config:
     playback_enabled: bool = False
     playback_max_seconds: float = 10.0
     playback_volume: float = 0.6
-    export_overwrite: bool = False
+    export_dir: Path | None = None
     reindex_on_start: bool = True
     synonym_groups: list[list[str]] = field(default_factory=list)
     source: Path | None = None
@@ -110,7 +110,7 @@ def config_from_dict(data: dict, base: Path, source: Path | None = None) -> Conf
         playback_enabled=bool(data.get("playback_enabled", False)),
         playback_max_seconds=float(data.get("playback_max_seconds", 10)),
         playback_volume=float(data.get("playback_volume", 0.6)),
-        export_overwrite=bool(data.get("export_overwrite", False)),
+        export_dir=Path(os.path.expandvars(os.path.expanduser(str(data["export_dir"])))) if data.get("export_dir") else None,
         reindex_on_start=bool(data.get("reindex_on_start", True)),
         synonym_groups=groups,
         source=source,

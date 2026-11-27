@@ -59,6 +59,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--remove", action="append")
     s.add_argument("--description")
 
+    s = sub.add_parser("export", help="copy sounds into a project folder")
+    s.add_argument("ids", nargs="+")
+    s.add_argument("--dest")
+    s.add_argument("--rename")
+    s.add_argument("--keep-structure", action="store_true")
+    s.add_argument("--overwrite", action="store_true")
+    s.add_argument("--remember", action="store_true", help="make --dest the default")
+
     sub.add_parser("stats", help="index statistics")
     sub.add_parser("libraries", help="configured libraries")
     return p
@@ -120,6 +128,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         elif args.command == "tag":
             out = ex.tag(args.ids, args.add, args.remove, args.description)
+        elif args.command == "export":
+            from .export import export
+            out = export(ex, args.ids, args.dest, args.rename, args.keep_structure, args.overwrite, args.remember)
         elif args.command == "stats":
             out = ex.stats()
         else:

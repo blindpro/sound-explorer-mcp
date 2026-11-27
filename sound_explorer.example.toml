@@ -23,6 +23,10 @@ playback_volume = 0.6
 # Check for new, changed and removed files each time the server starts.
 reindex_on_start = true
 
+# Default folder for sound_export when Claude gives none. Must be an absolute path.
+# Claude can also set a default by exporting with remember=true.
+# export_dir = "D:/Projects/my_game/sounds"
+
 # Each library has a short name used as a path prefix, such as lib:ui/click.
 # Short names save tokens, because they appear on every result line.
 [[libraries]]

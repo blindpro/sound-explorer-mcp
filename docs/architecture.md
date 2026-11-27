@@ -53,7 +53,7 @@ Key settings:
 5. `index_path` sets where the index database lives. The default is `index.db` next to the config. Environment variables work, so `%LOCALAPPDATA%/sound_explorer/index.db` keeps it out of a synced folder such as OneDrive, which would otherwise keep uploading it.
 6. `playback_enabled`, `playback_max_seconds` and `playback_volume` control the `sound_play` tool. Playback is off by default.
 7. `reindex_on_start` makes the server check for changes each time it starts. The default is true.
-8. `export_overwrite` will control whether export may overwrite existing files.
+8. `export_dir` is the default folder for `sound_export` when Claude gives none. A default set by Claude with `remember=true` is stored in the index and takes priority.
 
 ## The index
 

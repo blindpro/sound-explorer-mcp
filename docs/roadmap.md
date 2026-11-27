@@ -19,16 +19,20 @@
 5. M4A and WavPack files are indexed.
 6. Single folder refreshes after a tag change.
 
-## Version 0.3, better search and pulling sounds
+## Version 0.3, pulling sounds into projects, done
+
+1. `sound_export` with an absolute or remembered destination, renaming, folder structure and a credits file.
+
+## Version 0.4, better search
 
 1. Synonyms, such as whoosh and swoosh, with your own groups in the config.
 2. Typo tolerance with rapidfuzz.
-3. `sound_export` with renaming, folder structure and a credits file.
+3. Format conversion on export.
 4. `sound_similar` based on tags, names and duration.
 5. `sound_admin` action `untagged`.
 6. Playback of M4A and WavPack, probably by decoding with ffmpeg when it is installed.
 
-## Version 0.4, a curated library
+## Version 0.5, a curated library
 
 1. Starting taxonomy for a curated library.
 2. Import tool that proposes a category and a new name for every file in a new pack, shows the plan a page at a time, and applies it only after approval.
