@@ -1,0 +1,33 @@
+[project]
+name = "sound-explorer"
+version = "0.2.0"
+description = "Local MCP server for paged browsing and ranked search of sound libraries."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.3",
+    "soundfile>=0.12",
+    "mutagen>=1.47",
+    "sounddevice>=0.5.6",
+    "tomli-w>=1.2.0",
+    "wxpython>=4.3.2",
+]
+
+[project.scripts]
+sound-explorer = "sound_explorer.cli:main"
+
+[project.gui-scripts]
+sound-tagger = "sound_explorer.gui:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sound_explorer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

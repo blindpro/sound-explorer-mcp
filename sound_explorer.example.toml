@@ -1,0 +1,36 @@
+# Example config for Sound Explorer.
+# Copy this file to sound_explorer.toml and edit the paths.
+
+# Results per page by default. Hard maximum is 100.
+page_size = 25
+
+# Hard cap on the size of any single tool response, in characters.
+max_output_chars = 6000
+
+# File types to index.
+extensions = ["wav", "ogg", "flac", "mp3", "opus", "aiff", "aif", "m4a", "wv"]
+
+# Let Claude play sounds on this machine's speakers with the sound_play tool.
+# Long sounds only play their first playback_max_seconds. Volume runs from 0 to 1.
+playback_enabled = false
+playback_max_seconds = 10
+playback_volume = 0.6
+
+# Check for new, changed and removed files each time the server starts.
+reindex_on_start = true
+
+# Each library has a short name used as a path prefix, such as lib:ui/click.
+# Short names save tokens, because they appear on every result line.
+[[libraries]]
+name = "lib"
+path = "D:/Sounds/library"
+
+[[libraries]]
+name = "packs"
+path = "D:/Sounds/downloaded packs"
+
+# Your own synonym groups, added to the built-in ones (version 0.3).
+[synonyms]
+groups = [
+  ["beep", "bleep", "blip"],
+]

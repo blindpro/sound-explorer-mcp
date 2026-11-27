@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Local config and index
+sound_explorer.toml
+index.db
+index.db-*
+
+# Audio is kept out of git. See docs/library.md.
+library/
+*.wav
+*.ogg
+*.flac
+*.mp3
+*.opus
+*.aiff
+*.aif
+# Tag files are allowed even inside ignored folders when added on purpose.
+!_meta.toml
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
