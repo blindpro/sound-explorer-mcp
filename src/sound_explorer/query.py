@@ -312,13 +312,23 @@ class Explorer:
         total = self.conn.execute(f"SELECT COUNT(*) {from_sql} WHERE {where}", args).fetchone()[0]
         description = self._describe_search(query, filters)
         if total == 0:
-            return self._explain_empty(description, pq, filters)
+            return self._explain_empty(description, pq, filters) + self._unmeasured_note(
+                min_duration, max_duration, channels)
 
         pages, offset = fmt.page_bounds(total, page, size)
         rows = self._fetch(pq, from_sql, where, args, order, size, offset)
         lines = [fmt.sound_line(r) for r in rows]
         header = f"{description}. " + fmt.page_text(total, page, pages, offset, len(lines), "match")
+        header += self._unmeasured_note(min_duration, max_duration, channels)
         return self._render(header, lines, page, pages, offset + 1)
+
+    def _unmeasured_note(self, min_duration, max_duration, channels) -> str:
+        if min_duration is None and max_duration is None and not channels:
+            return ""
+        n = self.conn.execute("SELECT COUNT(*) FROM sounds WHERE probed = 0").fetchone()[0]
+        if not n:
+            return ""
+        return f" {n:,} sounds are not measured yet, so the length and channel filters leave them out."
 
     def search_rows(self, query: str, limit: int = 500) -> tuple[int, list[sqlite3.Row]]:
         """Plain ranked search for the GUI: (total matches, first rows)."""
@@ -446,6 +456,8 @@ class Explorer:
             lines = [f"#{r['id']} {r['library']}:{r['relpath']}"]
             if r["unreadable"]:
                 lines.append(f"  could not read audio header, {fmt.size(r['size_bytes'])}, {r['ext']}")
+            elif not r["probed"]:
+                lines.append(f"  length and format not measured yet, {fmt.size(r['size_bytes'])}, {r['ext']}")
             else:
                 bits = f", {r['bit_depth']} bit" if r["bit_depth"] else ""
                 secs = f"{r['duration_ms'] / 1000:.3f}s" if r["duration_ms"] is not None else "unknown length"
@@ -551,6 +563,9 @@ class Explorer:
         fmts = c.execute("SELECT ext, COUNT(*) AS n FROM sounds GROUP BY ext ORDER BY n DESC").fetchall()
         if fmts:
             lines.append("Formats: " + ", ".join(f"{r['ext']} {r['n']:,}" for r in fmts) + ".")
+        waiting = c.execute("SELECT COUNT(*) FROM sounds WHERE probed = 0").fetchone()[0]
+        if waiting:
+            lines.append(f"{waiting:,} sounds are still waiting to have their length and format measured.")
         if unreadable:
             lines.append(f"{unreadable:,} sound{'s' * (unreadable != 1)} could not be read and {'is' if unreadable == 1 else 'are'} indexed by name only.")
         if unlicensed:

@@ -255,7 +255,11 @@ class TaggerFrame(wx.Frame):
     def _row_label(r: sqlite3.Row, full_path: bool) -> str:
         name = f"{r['library']}:{r['relpath']}" if full_path else r["filename"]
         parts = [name]
-        if not r["unreadable"]:
+        if r["unreadable"]:
+            parts.append("unreadable")
+        elif not r["probed"]:
+            parts.append("not measured yet")
+        else:
             parts.append(f"{fmt.duration(r['duration_ms'])} {fmt.channels(r['channels'])}")
         if r["loop"]:
             parts.append("loop")
@@ -502,7 +506,11 @@ class TaggerFrame(wx.Frame):
 
     def run_job(self, work, announce: bool, what: str, refill: bool = False) -> None:
         def progress(report, where):
-            wx.CallAfter(self.status, f"Indexing: {report.seen:,} sounds checked. Escape does not stop this.")
+            if report.phase == "measuring":
+                text = f"Measuring sounds: {report.measured:,} of {report.to_measure:,} done."
+            else:
+                text = f"Listing sounds: {report.seen:,} found so far."
+            wx.CallAfter(self.status, text)
 
         def target():
             conn = connect(self.config.index_path)

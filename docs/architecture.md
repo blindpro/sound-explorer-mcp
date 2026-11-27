@@ -49,9 +49,11 @@ Key settings:
 1. `libraries` is a list of named roots, each with a name and a path. Names become path prefixes, so a sound in the bundled library shows as `lib:ui/click/click_soft_01.wav`.
 2. `page_size` is the default results per page. The default is 25 and the hard maximum is 100.
 3. `max_output_chars` is the hard cap on any single tool response. The default is 6000 characters, roughly 1500 tokens.
-4. `extensions` lists the file types to index. The default is wav, ogg, flac, mp3, opus and aiff.
-5. `playback_enabled` switches on the `sound_play` tool. The default is false.
-6. `export_overwrite` controls whether export may overwrite existing files. The default is false.
+4. `extensions` lists the file types to index. The default is wav, ogg, flac, mp3, opus, aiff, aif, m4a and wv.
+5. `index_path` sets where the index database lives. The default is `index.db` next to the config. Environment variables work, so `%LOCALAPPDATA%/sound_explorer/index.db` keeps it out of a synced folder such as OneDrive, which would otherwise keep uploading it.
+6. `playback_enabled`, `playback_max_seconds` and `playback_volume` control the `sound_play` tool. Playback is off by default.
+7. `reindex_on_start` makes the server check for changes each time it starts. The default is true.
+8. `export_overwrite` will control whether export may overwrite existing files.
 
 ## The index
 
@@ -74,13 +76,16 @@ Table `folders` holds each folder's path, how many sounds it holds directly, and
 
 ### Indexing
 
-1. A full index reads every file's header, not its audio data, using eight threads at once so slow drives stay busy.
-2. Folders are read with `os.scandir`. On Windows the file size and modification time come with the directory listing, so checking an unchanged library costs almost nothing per file.
-3. Incremental reindexing compares modification times and sizes and only rereads changed files, then removes rows for deleted files.
-4. Work is committed every 2000 sounds, so an interrupted first scan keeps what it has done.
-5. Folders whose names start with a dot are skipped, as are the Windows recycle bin and System Volume Information.
-6. When `reindex_on_start` is true, the default, the server runs an incremental reindex in a background thread every time it starts. Queries keep working on the old index while that happens. On the very first run, before any sounds are indexed, tools answer that the index is being built.
-7. Files that fail to parse are still indexed by name and path, with an `unreadable` flag, so they are never silently missing.
+Indexing runs in two passes, because on a large library on a slow drive, opening each file is what takes the time.
+
+1. The listing pass walks the folders with `os.scandir` and adds every new or changed sound by name, folder, size and date. On Windows the size and date come with the directory listing, so this pass never opens a sound file. A quarter of a million sounds are listed in minutes, and name, folder, tag and description search works as soon as it ends.
+2. The measuring pass then opens each new or changed file to read its duration, channels, sample rate and bit depth. It works in folder order, eight files at a time, and commits every 256 sounds. If it is interrupted, the next run carries on with the sounds still marked as not measured.
+3. WAV and FLAC headers are read by small built-in readers that only read the first bytes of the file and never jump to the end. Other formats, and compressed WAV files, go through soundfile, then mutagen.
+4. Until a sound is measured, results show it as not measured yet, and length or channel filters leave it out. Search results say how many sounds that affects.
+5. Incremental reindexing compares modification times and sizes, so unchanged files are never opened again. Rows for deleted files are removed.
+6. Folders whose names start with a dot are skipped, as are the Windows recycle bin and System Volume Information.
+7. When `reindex_on_start` is true, the default, the server runs an incremental reindex in a background thread every time it starts. Queries keep working on the old index while that happens. On the very first run, before any sounds are indexed, tools answer that the index is being built.
+8. Files that fail to parse are still indexed by name and path, with an `unreadable` flag, so they are never silently missing.
 
 ## Paging model
 

@@ -5,10 +5,11 @@ The index is a cache. If the schema version changes it is dropped and rebuilt.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -36,10 +37,12 @@ CREATE TABLE IF NOT EXISTS sounds (
     license TEXT NOT NULL DEFAULT '',
     url TEXT NOT NULL DEFAULT '',
     unreadable INTEGER NOT NULL DEFAULT 0,
+    probed INTEGER NOT NULL DEFAULT 0,
     UNIQUE (library, relpath)
 );
 CREATE INDEX IF NOT EXISTS sounds_folder ON sounds (folder);
 CREATE INDEX IF NOT EXISTS sounds_duration ON sounds (duration_ms);
+CREATE INDEX IF NOT EXISTS sounds_probed ON sounds (probed);
 CREATE VIRTUAL TABLE IF NOT EXISTS sounds_fts USING fts5 (
     name, tags, descr, pathw,
     tokenize = 'porter unicode61',
@@ -83,6 +86,55 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             "DROP TABLE IF EXISTS folders; DELETE FROM meta;"
         )
         _ensure_schema(conn)
+
+
+class IndexBusy(Exception):
+    pass
+
+
+class IndexLock:
+    """Lets only one process at a time run a full index update.
+
+    Uses an operating system file lock, so it is released automatically if the
+    process holding it exits or crashes.
+    """
+
+    def __init__(self, conn: sqlite3.Connection):
+        row = conn.execute("PRAGMA database_list").fetchone()
+        db_file = row[2] if row and row[2] else None
+        self.path = Path(db_file + ".lock") if db_file else None
+        self._f = None
+
+    def __enter__(self) -> "IndexLock":
+        if self.path is None:  # in-memory database: nothing to share
+            return self
+        f = open(self.path, "a+b")
+        try:
+            f.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.close()
+            raise IndexBusy("Another program, such as Sound Tagger or another Claude Code window, "
+                            "is already updating the index. Searches still work meanwhile.") from None
+        self._f = f
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if self._f is not None:
+            try:
+                self._f.seek(0)
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(self._f.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            self._f.close()
+            self._f = None
 
 
 def get_meta(conn: sqlite3.Connection, key: str) -> str | None:

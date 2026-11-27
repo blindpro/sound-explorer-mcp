@@ -16,6 +16,10 @@ playback_enabled = false
 playback_max_seconds = 10
 playback_volume = 0.6
 
+# Where the index database lives. The default is index.db next to this file.
+# If this folder is synced by OneDrive or Dropbox, put the index somewhere local:
+# index_path = "%LOCALAPPDATA%/sound_explorer/index.db"
+
 # Check for new, changed and removed files each time the server starts.
 reindex_on_start = true
 

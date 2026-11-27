@@ -58,7 +58,7 @@ Start it with `uv run sound-tagger` from this folder. On first run without a con
 1. Install uv, then clone this repo: `git clone https://github.com/blindpro/sound-explorer-mcp.git`.
 2. Copy `sound_explorer.example.toml` to `sound_explorer.toml` and list your sound folders in it. Or run Sound Tagger once and let it write the file for you.
 3. Run `uv sync` in this folder.
-4. Build the index with `uv run sound-explorer index`. For a big library this takes a few minutes the first time. The server also checks for changes each time it starts.
+4. Build the index with `uv run sound-explorer index`. It runs in two passes. First every sound is listed by name and folder, which takes minutes even for hundreds of thousands of sounds, and search works from then on. Then each sound's length and format are measured. On a USB hard drive that second pass can take a few hours for a very large library. It carries on where it stopped if interrupted, and the server also checks for changes each time it starts.
 5. Register the server with Claude Code for every project, putting in the folder where you cloned this repo:
 
 ```

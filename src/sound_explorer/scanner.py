@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 from .config import Config
-from .index import folder_of, rebuild_folders, set_meta
+from .index import IndexLock, folder_of, rebuild_folders, set_meta
 
 log = logging.getLogger(__name__)
 
@@ -44,8 +44,68 @@ class AudioInfo:
 _PCM = re.compile(r"PCM_(\d+)")
 
 
+def _fast_wav(path) -> AudioInfo | None:
+    """Reads the fmt and data chunk headers of a PCM or float WAV, never seeking backwards."""
+    with open(path, "rb") as f:
+        head = f.read(12)
+        if len(head) < 12 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+            return None
+        fmt = None
+        for _ in range(64):
+            chunk = f.read(8)
+            if len(chunk) < 8:
+                return None
+            cid, size = chunk[:4], int.from_bytes(chunk[4:], "little")
+            if cid == b"fmt ":
+                body = f.read(size + (size & 1))
+                if len(body) < 16:
+                    return None
+                tag = int.from_bytes(body[0:2], "little")
+                channels = int.from_bytes(body[2:4], "little")
+                rate = int.from_bytes(body[4:8], "little")
+                align = int.from_bytes(body[12:14], "little")
+                bits = int.from_bytes(body[14:16], "little")
+                if tag not in (1, 3, 0xFFFE) or not (channels and rate and align):
+                    return None  # compressed WAV: let soundfile work out the length
+                fmt = (channels, rate, align, bits)
+            elif cid == b"data":
+                if fmt is None or size in (0, 0xFFFFFFFF):
+                    return None
+                channels, rate, align, bits = fmt
+                return AudioInfo(round(size / align * 1000 / rate), channels, rate, bits)
+            else:
+                f.seek(size + (size & 1), 1)
+    return None
+
+
+def _fast_flac(path) -> AudioInfo | None:
+    """Reads the STREAMINFO block that starts every FLAC file."""
+    with open(path, "rb") as f:
+        b = f.read(26)
+    if len(b) < 26 or b[:4] != b"fLaC" or (b[4] & 0x7F) != 0:
+        return None
+    rate = (b[18] << 12) | (b[19] << 4) | (b[20] >> 4)
+    channels = ((b[20] >> 1) & 7) + 1
+    bits = (((b[20] & 1) << 4) | (b[21] >> 4)) + 1
+    total = ((b[21] & 0x0F) << 32) | int.from_bytes(b[22:26], "big")
+    if not rate or not total:
+        return None
+    return AudioInfo(round(total * 1000 / rate), channels, rate, bits)
+
+
+_FAST = {".wav": _fast_wav, ".flac": _fast_flac}
+
+
 def read_audio_info(path: Path | str) -> AudioInfo | None:
     """Reads only the header. Returns None if the file cannot be parsed."""
+    fast = _FAST.get(os.path.splitext(str(path))[1].lower())
+    if fast is not None:
+        try:
+            info = fast(path)
+            if info is not None:
+                return info
+        except OSError:
+            pass
     try:
         import soundfile
 
@@ -179,6 +239,9 @@ class ScanReport:
     removed: int = 0
     unchanged: int = 0
     unreadable: int = 0
+    measured: int = 0
+    to_measure: int = 0
+    phase: str = "listing"
     seconds: float = 0.0
     missing_libraries: list[str] = field(default_factory=list)
     bad_meta_files: list[str] = field(default_factory=list)
@@ -192,6 +255,10 @@ class ScanReport:
             f"Index updated in {self.seconds:.1f}s: {self.added:,} added, {self.updated:,} updated, "
             f"{self.removed:,} removed, {self.unchanged:,} unchanged."
         ]
+        if self.measured:
+            parts.append(f"Measured {self.measured:,} sound{'s' * (self.measured != 1)}.")
+        if self.to_measure > self.measured:
+            parts.append(f"{self.to_measure - self.measured:,} still waiting to be measured.")
         if self.unreadable:
             parts.append(f"{self.unreadable:,} file{'s' * (self.unreadable != 1)} could not be read and "
                          f"{'is' if self.unreadable == 1 else 'are'} indexed by name only.")
@@ -207,12 +274,31 @@ _SAVED_FIELDS = ("tags", "description", "loop", "source", "license", "url")
 
 
 def scan(conn: sqlite3.Connection, config: Config, full: bool = False, progress: Progress | None = None,
-         only: tuple[str, str] | None = None, recursive: bool = True) -> ScanReport:
-    """Updates the index.
+         only: tuple[str, str] | None = None, recursive: bool = True, measure: bool = True) -> ScanReport:
+    """Updates the index in two passes.
+
+    The listing pass adds every sound by name and folder straight from the directory
+    listings, so search works within minutes even on a huge library. The measuring
+    pass then reads each new or changed file's header for duration, channels and rate.
+    On a slow drive that pass is the long part, and it picks up where it left off if
+    it is interrupted.
 
     only: (library name, folder relative to its root) to refresh just that folder,
-      and everything below it unless recursive is False.
+      and everything below it unless recursive is False. Only sounds touched by that
+      refresh are measured.
+    measure: False skips the measuring pass; measure_pending() can run it later.
+
+    A whole-library update raises IndexBusy if another process is already running one.
+    A one-folder refresh does not wait for that lock: it is small, and SQLite lets it
+    slot in between the other process's commits.
     """
+    if only is None:
+        with IndexLock(conn):
+            return _scan(conn, config, full, progress, only, recursive, measure)
+    return _scan(conn, config, full, progress, only, recursive, measure)
+
+
+def _scan(conn, config, full, progress, only, recursive, measure) -> ScanReport:
     start = time.monotonic()
     report = ScanReport()
     exts = {"." + e for e in config.extensions}
@@ -242,9 +328,31 @@ def scan(conn: sqlite3.Connection, config: Config, full: bool = False, progress:
             parent = meta_for_folder(lib.path, parent_rel) if rel_dir else FolderMeta()
             job.library(lib_name, lib.path, rel_dir, parent, recursive)
         job.flush()
+        rebuild_folders(conn, names)
+        set_meta(conn, "last_scan", str(time.time()))
+        conn.commit()
 
-    rebuild_folders(conn, names)
-    set_meta(conn, "last_scan", str(time.time()))
+        if measure:
+            if only is None:
+                ids = [r[0] for r in conn.execute(
+                    "SELECT id FROM sounds WHERE probed = 0 ORDER BY library, relpath")]
+            else:
+                ids = sorted(job.touched)
+            job.measure(config, ids)
+        conn.commit()
+
+    report.seconds = time.monotonic() - start
+    return report
+
+
+def measure_pending(conn: sqlite3.Connection, config: Config, progress: Progress | None = None) -> ScanReport:
+    """Runs only the measuring pass, for sounds listed but not yet measured."""
+    start = time.monotonic()
+    report = ScanReport()
+    with IndexLock(conn), ThreadPoolExecutor(READ_THREADS) as pool:
+        job = _Job(conn, set(), report, pool, progress)
+        ids = [r[0] for r in conn.execute("SELECT id FROM sounds WHERE probed = 0 ORDER BY library, relpath")]
+        job.measure(config, ids)
     conn.commit()
     report.seconds = time.monotonic() - start
     return report
@@ -254,6 +362,7 @@ class _Job:
     def __init__(self, conn, exts, report: ScanReport, pool: ThreadPoolExecutor, progress: Progress | None):
         self.conn, self.exts, self.report, self.pool, self.progress = conn, exts, report, pool, progress
         self.pending: list[tuple] = []
+        self.touched: set[int] = set()
         self.since_commit = 0
         self.last_progress = 0.0
 
@@ -317,8 +426,8 @@ class _Job:
                     self.report.unchanged += 1
             else:
                 self.pending.append((old["id"] if old else None, lib_name, relpath, stem, entry.name, ext,
-                                     st, entry.path, saved))
-                if len(self.pending) >= 64:
+                                     st, saved))
+                if len(self.pending) >= 500:
                     self.flush()
             self._tick(relpath)
 
@@ -339,17 +448,40 @@ class _Job:
         if not self.pending:
             return
         batch, self.pending = self.pending, []
-        infos = self.pool.map(lambda item: read_audio_info(item[7]), batch)
-        for item, info in zip(batch, infos):
-            sound_id, lib_name, relpath, stem, filename, ext, st, _, saved = item
-            if info is None:
-                self.report.unreadable += 1
-            self._upsert(sound_id, lib_name, relpath, stem, filename, ext, st, info, saved)
+        for sound_id, lib_name, relpath, stem, filename, ext, st, saved in batch:
+            self.touched.add(self._upsert(sound_id, lib_name, relpath, stem, filename, ext, st, saved))
             if sound_id is None:
                 self.report.added += 1
             else:
                 self.report.updated += 1
         self._maybe_commit(len(batch))
+
+    def measure(self, config: Config, ids: list[int], batch_size: int = 256) -> None:
+        self.report.phase = "measuring"
+        self.report.to_measure = len(ids)
+        roots = {lib.name: lib.path for lib in config.libraries}
+        for i in range(0, len(ids), batch_size):
+            chunk = ids[i:i + batch_size]
+            marks = ",".join("?" * len(chunk))
+            rows = self.conn.execute(
+                f"SELECT id, library, relpath FROM sounds WHERE id IN ({marks}) ORDER BY library, relpath",
+                chunk).fetchall()
+            paths = [(r["id"], roots[r["library"]].joinpath(*r["relpath"].split("/")))
+                     for r in rows if r["library"] in roots]
+            infos = self.pool.map(lambda item: read_audio_info(item[1]), paths)
+            updates = []
+            for (sid, _), info in zip(paths, infos):
+                if info is None:
+                    self.report.unreadable += 1
+                    updates.append((None, None, None, None, 1, sid))
+                else:
+                    updates.append((info.duration_ms, info.channels, info.sample_rate, info.bit_depth, 0, sid))
+            self.conn.executemany(
+                "UPDATE sounds SET duration_ms = ?, channels = ?, sample_rate = ?, bit_depth = ?, "
+                "unreadable = ?, probed = 1 WHERE id = ?", updates)
+            self.conn.commit()
+            self.report.measured += len(updates)
+            self._tick("")
 
     def _maybe_commit(self, n: int) -> None:
         self.since_commit += n
@@ -367,18 +499,17 @@ class _Job:
             " ".join(split_words(folder)),
         )
 
-    def _upsert(self, sound_id, lib_name, relpath, stem, filename, ext, st, info: AudioInfo | None, saved):
-        unreadable = int(info is None)
-        info = info or AudioInfo()
+    def _upsert(self, sound_id, lib_name, relpath, stem, filename, ext, st, saved) -> int:
+        """Writes a new or changed sound as listed but not yet measured. Returns its id."""
         values = (
             lib_name, relpath, folder_of(lib_name, relpath), stem, filename, ext.lower().lstrip("."),
-            info.duration_ms, info.channels, info.sample_rate, info.bit_depth, st.st_size, st.st_mtime,
+            None, None, None, None, st.st_size, st.st_mtime,
             saved["tags"], saved["description"], saved["loop"], saved["source"], saved["license"], saved["url"],
-            unreadable,
+            0, 0,
         )
         cols = (
             "library, relpath, folder, name, filename, ext, duration_ms, channels, sample_rate, bit_depth, "
-            "size_bytes, mtime, tags, description, loop, source, license, url, unreadable"
+            "size_bytes, mtime, tags, description, loop, source, license, url, unreadable, probed"
         )
         if sound_id is None:
             cur = self.conn.execute(f"INSERT INTO sounds ({cols}) VALUES ({','.join('?' * len(values))})", values)
@@ -391,6 +522,7 @@ class _Job:
             "INSERT INTO sounds_fts (rowid, name, tags, descr, pathw) VALUES (?, ?, ?, ?, ?)",
             (sound_id, *self._fts_row(relpath, stem, saved)),
         )
+        return sound_id
 
     def _update_saved(self, sound_id, relpath, stem, saved) -> None:
         self.conn.execute(

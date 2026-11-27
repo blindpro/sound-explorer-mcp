@@ -11,7 +11,7 @@ from mcp.types import ToolAnnotations
 
 from . import __version__
 from .config import Config, ConfigError, load_config
-from .index import connect
+from .index import IndexBusy, connect
 from .player import PlaybackError, Player
 from .query import Explorer, QueryError
 from .scanner import scan
@@ -60,6 +60,8 @@ class State:
                 conn = connect(self.config.index_path)
                 try:
                     self.last_scan_summary = scan(conn, self.config, full=full).summary()
+                except IndexBusy as e:
+                    return str(e)
                 finally:
                     conn.close()
             finally:

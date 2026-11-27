@@ -93,7 +93,7 @@ def config_from_dict(data: dict, base: Path, source: Path | None = None) -> Conf
     if not libs:
         raise ConfigError("The config lists no libraries. Add at least one [[libraries]] entry.")
 
-    index_path = Path(data.get("index_path", "index.db"))
+    index_path = Path(os.path.expandvars(os.path.expanduser(str(data.get("index_path", "index.db")))))
     if not index_path.is_absolute():
         index_path = base / index_path
 

@@ -52,6 +52,8 @@ def sound_line(row: sqlite3.Row, full_path: bool = True, note: str = "") -> str:
     where = f"{row['library']}:{row['relpath']}" if full_path else row["filename"]
     if row["unreadable"]:
         props = "unreadable"
+    elif not row["probed"]:
+        props = "not measured yet"
     else:
         props = f"{duration(row['duration_ms'])} {channels(row['channels'])} {rate(row['sample_rate'])}"
     if row["loop"]:

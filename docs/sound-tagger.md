@@ -8,7 +8,7 @@ You never have to tag anything. Every sound is already searchable by its file an
 
 Run `uv run sound-tagger` in the Sound Explorer folder. You can also make a desktop shortcut to that command.
 
-If there is no `sound_explorer.toml` yet, Sound Tagger asks you to choose your sound folder and writes the config for you. If the index is empty, it offers to build it. You can keep working while the index builds. A message box tells you when it is done.
+If there is no `sound_explorer.toml` yet, Sound Tagger asks you to choose your sound folder and writes the config for you. If the index is empty, it offers to build it. You can keep working while the index builds, and a message box tells you when it is done. The status bar shows the progress, first while sounds are listed and then while they are measured. Sounds that are not measured yet say so in the sounds list instead of giving their length.
 
 ## The window
 

@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from .config import ConfigError, load_config
-from .index import connect
+from .index import IndexBusy, connect
 from .query import Explorer, QueryError
 from .scanner import scan
 
@@ -87,7 +87,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "index":
             def progress(report, where):
-                print(f"{report.seen:,} sounds checked, now in {where.rpartition('/')[0] or '.'}", file=sys.stderr)
+                if report.phase == "measuring":
+                    msg = f"Measuring: {report.measured:,} of {report.to_measure:,} done"
+                else:
+                    msg = f"Listing: {report.seen:,} sounds found, now in {where.rpartition('/')[0] or '.'}"
+                print(msg, file=sys.stderr, flush=True)
             print(scan(conn, config, full=args.full, progress=progress).summary())
             return 0
         ex = Explorer(config, conn)
@@ -122,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
             out = ex.libraries()
         print(out)
         return 0
-    except (QueryError, ValueError) as e:
+    except (QueryError, ValueError, IndexBusy) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
     finally:
