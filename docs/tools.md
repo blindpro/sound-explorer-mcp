@@ -140,6 +140,31 @@ Exported 2 of 2 to D:\Projects\my_game\sounds\ui. Sources and licenses are liste
 
 Export writes or updates a `sounds_credits.txt` in dest, with one line per exported file giving its source, license, web address and the library path it came from. Earlier lines are kept, so the file builds up as you export more. Files are copied, never moved, and nothing in the libraries is changed. Converting formats on export is planned.
 
+## sound_split
+
+Many commercial packs, Boom Library among them, put several takes of a sound in one file with silence between them. This tool finds the separate sounds in a file and lets Claude play or save each one.
+
+Parameters:
+
+1. `id`, required. The sound file.
+2. `action`, optional. `list`, the default, `play` or `export`.
+3. `sounds`, optional. Which sounds, by their numbers in the list, such as `[2]` or `"1-3, 5"`. For export, leaving it out saves all of them. For play, the first number given is played.
+4. `dest`, `remember`, `overwrite`, as in `sound_export`.
+5. `rename`, optional. Defaults to `{name}_{n}`, so the third take of `door_slam.flac` becomes `door_slam_3.flac`.
+6. `threshold_db`, optional, default -45. Anything quieter counts as silence.
+7. `min_silence`, optional, default 0.3 seconds. Gaps shorter than this stay inside one sound. Raise it to keep parts such as a handle clack and its door slam together, lower it to split sounds that are close together.
+
+Sounds shorter than 50 milliseconds are ignored as clicks. Each saved sound has 20 milliseconds of the original kept before and after it, and a 5 millisecond fade at each end so it does not click. Saved files keep the original format and bit depth. MP3, M4A and other formats that cannot be written are saved as WAV. The credits file notes which file and which seconds each part came from. Playback follows the `sound_play` limits and only works when playback is on.
+
+Example output for `list`:
+
+```
+#84666 more:boom library/Cinematic Metal Titan/Construction Kit/CTCK IMPACT Door Slam.flac is 20.8s long and has 6 separate sounds, split at 0.3s of silence below -45 dB.
+  1: 0.34s to 1.61s, 1.27s long
+  2: 3.47s to 4.67s, 1.20s long
+  ...
+```
+
 ## sound_play
 
 Plays a sound on your speakers so you can hear it. It only exists when `playback_enabled` is true in the config. When it exists, the server also tells Claude to play one candidate at a time, ask you what you think, and save useful verdicts with `sound_admin` action `tag`.

@@ -15,6 +15,7 @@ from .index import IndexBusy, connect
 from .player import PlaybackError, Player
 from .query import Explorer, QueryError
 from .export import export as export_sounds
+from .export import split_sound
 from .scanner import scan
 
 log = logging.getLogger(__name__)
@@ -193,6 +194,22 @@ def build_server(state: State) -> MCPServer:
         keep_structure: recreate the library subfolders under dest. Existing files are skipped unless overwrite.
         """
         return _run(state, lambda ex: export_sounds(ex, ids, dest, rename, keep_structure, overwrite, remember))
+
+    @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
+              structured_output=False)
+    def sound_split(id: str, action: str = "list", sounds: list[int] | str | None = None, dest: str | None = None,
+                    rename: str | None = None, threshold_db: float = -45.0, min_silence: float = 0.3,
+                    overwrite: bool = False, remember: bool = False) -> str:
+        """Find the separate sounds inside one file, split at silence, as in packs with several takes per file.
+
+        action: list (default) shows each sound's start and length; play plays sound number `sounds`;
+          export saves the chosen sounds (all if omitted) as separate files in dest, like sound_export.
+        sounds: numbers from the list, such as [2] or "1-3, 5".
+        rename: default "{name}_{n}". threshold_db and min_silence tune the splitting.
+        """
+        player = state.player if playback else None
+        return _run(state, lambda ex: split_sound(ex, player, id, action, sounds, dest, rename,
+                                                  threshold_db, min_silence, overwrite, remember))
 
     @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
               structured_output=False)

@@ -2,7 +2,7 @@
 
 A local MCP server that lets Claude Code browse, search, play and tag sounds in large sound libraries without flooding its context. It comes with Sound Tagger, a small screen reader friendly program for describing your own sounds.
 
-Status: version 0.3. Browsing, search, playback, tagging and exporting into projects work. Synonyms, typo tolerance and similar sounds are next; see docs/roadmap.md.
+Status: version 0.3. Browsing, search, playback, tagging, exporting into projects and splitting multi-take files work. Synonyms, typo tolerance and similar sounds are next; see docs/roadmap.md.
 
 ## The problem
 
@@ -26,7 +26,8 @@ Sounds do not need any extra data to be found. File and folder names are already
 4. `sound_info` gives full details for up to 10 sounds.
 5. `sound_play` plays one sound on your speakers so you can judge it. It only exists when `playback_enabled` is true in the config.
 6. `sound_export` copies chosen sounds into a project folder and keeps a credits file there. Claude gives the folder, and can save it as the default.
-7. `sound_admin` reindexes, shows stats, lists libraries, and adds or removes tags and descriptions.
+7. `sound_split` finds the separate takes inside one file, as in Boom Library packs, and plays or saves each one as its own file.
+8. `sound_admin` reindexes, shows stats, lists libraries, and adds or removes tags and descriptions.
 
 The full reference is in docs/tools.md.
 
@@ -79,7 +80,8 @@ The same queries work without Claude:
 5. `uv run sound-explorer play 412` plays a sound. Add `--full` to hear all of it.
 6. `uv run sound-explorer tag 412 --add menu --description "Soft click for menus"` tags a sound.
 7. `uv run sound-explorer export 412 418 --dest D:/Projects/my_game/sounds --rename menu_{n}` copies sounds into a project. Add `--remember` to make that folder the default.
-8. `uv run sound-explorer stats` shows index statistics.
+8. `uv run sound-explorer split 412` lists the takes inside a file. `split 412 export --sounds 2 --dest D:/Projects/my_game/sounds` saves take 2.
+9. `uv run sound-explorer stats` shows index statistics.
 
 ## Running the tests
 

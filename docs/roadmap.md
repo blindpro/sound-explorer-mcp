@@ -22,6 +22,7 @@
 ## Version 0.3, pulling sounds into projects, done
 
 1. `sound_export` with an absolute or remembered destination, renaming, folder structure and a credits file.
+2. `sound_split` to find, play and save the separate takes inside one file, split at silence.
 
 ## Version 0.4, better search
 
@@ -30,7 +31,8 @@
 3. Format conversion on export.
 4. `sound_similar` based on tags, names and duration.
 5. `sound_admin` action `untagged`.
-6. Playback of M4A and WavPack, probably by decoding with ffmpeg when it is installed.
+6. Splitting files in Sound Tagger too, with each take in the sounds list.
+7. Playback of M4A and WavPack, probably by decoding with ffmpeg when it is installed.
 
 ## Version 0.5, a curated library
 

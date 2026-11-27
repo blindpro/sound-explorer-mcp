@@ -23,7 +23,7 @@ def call(server, name, **args):
 
 def test_tools_listed(server):
     names = {t.name for t in asyncio.run(server.list_tools())}
-    assert names == {"sound_tree", "sound_ls", "sound_search", "sound_info", "sound_export", "sound_admin"}
+    assert names == {"sound_tree", "sound_ls", "sound_search", "sound_info", "sound_export", "sound_split", "sound_admin"}
 
 
 def test_tools_return_plain_text(server):

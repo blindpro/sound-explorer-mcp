@@ -36,7 +36,8 @@ class Player:
     def playing(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def play(self, path: Path | str, max_seconds: float | None = ..., volume: float | None = None) -> PlayInfo:
+    def play(self, path: Path | str, max_seconds: float | None = ..., volume: float | None = None,
+             start: float = 0.0, end: float | None = None) -> PlayInfo:
         import soundfile
 
         cap = self.max_seconds if max_seconds is ... else max_seconds
@@ -46,8 +47,13 @@ class Player:
         except Exception as e:
             ext = Path(path).suffix.lstrip(".").lower() or "this"
             raise PlaybackError(f"Cannot play {ext} files: {e}") from e
-        seconds = f.frames / f.samplerate if f.samplerate else 0.0
-        limit = None
+        total = f.frames / f.samplerate if f.samplerate else 0.0
+        start = max(0.0, min(start, total))
+        end = total if end is None else max(start, min(end, total))
+        seconds = end - start
+        if start:
+            f.seek(int(start * f.samplerate))
+        limit = int(seconds * f.samplerate) if end < total else None
         if cap is not None and seconds > cap:
             limit = int(cap * f.samplerate)
         with self._lock:
@@ -63,7 +69,7 @@ class Player:
             started.wait(2.0)
             if errors:
                 raise PlaybackError(f"Audio device error: {errors[0]}")
-        return PlayInfo(seconds, cap if limit is not None else None)
+        return PlayInfo(seconds, cap if cap is not None and seconds > cap else None)
 
     def stop(self) -> bool:
         with self._lock:
